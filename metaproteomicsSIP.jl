@@ -13,8 +13,12 @@ TableOfContents()
 # ╔═╡ a29cd6ea-f066-11f1-a84b-19c49c90846c
 md"""
 # Purine-mediated cryptic nitrogen cycling among ocean microbes revealed by Metaproteomics-Stable Isotope Probing
+"""
 
-*Last updated: $(Dates.format(today(), "dd-mm-yyyy"))*
+
+# ╔═╡ 090238b9-6ebe-4051-bb5c-8f49a51299b4
+md"""
+*Last updated: $(Dates.format(now(), "dd-mm-yyyy HH:MM"))*
 
 Calis-P isotope ratios (`ratio_na`) for proteins tagged with a taxonomic group,
 compared across groups and depths. Unlabelled control samples (1, 5, 9) are excluded.
@@ -658,6 +662,47 @@ fig_depth_13c = plot_ratio_by_depth(clean_13c, mw_13c, kw_13c, "Ratio 13C/12C";
 # ╔═╡ f22a0252-3add-4d4c-8dc9-40b2163f3a58
 fig_depth_15n = plot_ratio_by_depth(clean_15n, mw_15n, kw_15n, "Ratio 15N/14N";
     depth_order=DEPTH_ORDER, group_order=GROUP_ORDER, ylims=(-0.05, 0.1))
+
+# ╔═╡ 54f6b63d-52eb-4ac1-9e82-b99ca03fd996
+html"""
+<em>Last updated: <time id="last-updated" datetime="$(Dates.format(now(UTC), "yyyy-mm-ddTHH:MM:SS"))Z">just now</time></em>
+
+<script>
+{
+	const el = currentScript.parentElement.querySelector("#last-updated");
+	
+	function updateTimeAgo() {
+		if (!el) return;
+		const past = new Date(el.getAttribute("datetime"));
+		const seconds = Math.floor((new Date() - past) / 1000);
+
+		const intervals = [
+			{ label: "year", seconds: 31536000 },
+			{ label: "month", seconds: 2592000 },
+			{ label: "day", seconds: 86400 },
+			{ label: "hour", seconds: 3600 },
+			{ label: "minute", seconds: 60 }
+		];
+
+		for (const i of intervals) {
+			const count = Math.floor(seconds / i.seconds);
+			if (count >= 1) {
+				el.textContent = `${count} ${i.label}${count > 1 ? "s" : ""} ago`;
+				return;
+			}
+		}
+		el.textContent = "just now";
+	}
+
+	updateTimeAgo();
+	const timer = setInterval(updateTimeAgo, 60000);
+
+	// Pluto lifecycle hook: clean up the interval if the cell re-runs
+	invalidation.then(() => clearInterval(timer));
+}
+</script>
+"""
+
 
 # ╔═╡ 00000000-0000-0000-0000-000000000001
 PLUTO_PROJECT_TOML_CONTENTS = """
@@ -2567,6 +2612,7 @@ version = "4.2.0+0"
 # ╟─69583342-f1c3-4e9a-95fe-7c926c45e78b
 # ╟─12f1bb65-79c2-4149-89e8-e5c13795f5d4
 # ╟─a29cd6ea-f066-11f1-a84b-19c49c90846c
+# ╟─090238b9-6ebe-4051-bb5c-8f49a51299b4
 # ╟─06d82070-6384-4f85-8c89-d1edfc8c1e82
 # ╟─f7095cdd-f7cd-40d4-b1c4-4dcb2a382b86
 # ╟─18bfadcb-2ffb-43ee-ab29-70fb3b2577ff
@@ -2605,5 +2651,6 @@ version = "4.2.0+0"
 # ╟─1e48118a-d07d-49ab-98a1-84e0c5996c6a
 # ╟─b72fe547-3421-40e4-8f63-081d1c00ecd3
 # ╟─f22a0252-3add-4d4c-8dc9-40b2163f3a58
+# ╟─54f6b63d-52eb-4ac1-9e82-b99ca03fd996
 # ╟─00000000-0000-0000-0000-000000000001
 # ╟─00000000-0000-0000-0000-000000000002
