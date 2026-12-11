@@ -337,354 +337,101 @@ The surface groups (SAR11, SAR116, Pro, Syn) are low at 200m, while SAR324 and N
 # ╔═╡ 147742ea-d35d-4644-a067-833f1fcb9b46
 (LocalResource("/Users/mtorres4/project/metaG_pipeline/figures/15m_vs_200m_groups.png", :width => 800))
 
-# ╔═╡ 416d4b70-76f3-4cfa-b2bc-fd6f0a829af9
+# ╔═╡ fa5a00bb-c107-498e-8a00-0b9fca1fa0fc
 md"""
-## Step 4. [Analysis] After running CalisP
+## Step 4: Matching taxonomy to the Calis-p output with `CalisMatchTax.jl`
+
+Calis-p gives one `filtered.csv` per sample and isotope. The `proteins` column holds one protein ID per row. Only the labeled samples are used (2, 3, 4 = Surface; 6, 7, 8 = DCM; 10, 11, 12 = UpMeso), and 13C and 15N are always kept separate.
+
+**1. ID matching.** The taxonomy files from Step 3a have no prefixes, so the prefix decides which file is used and is removed before matching:
+
+🚧 We are working on different approaches here. In the past we just pulled from a large annotations database where the IDs had the prefix.
+
+| Protein ID | Example | Matched to |
+|---|---|---|
+| `f1_` + number | `f1_3371912` | `gene_callers_id` in `metaG_pipeline/data/BATS_06092025_15m-gene_taxonomy_groups.tsv` |
+| `f2_` + number | `f2_7964784` | `gene_callers_id` in `metaG_pipeline/data/BATS_05092025_200m-gene_taxonomy_groups.tsv` |
+| anything else (velvet, trinity, transabyss, megahit) | `transabyss_HN012_.k50R3938830.p1` | `transcript_name` in `metaT_pipeline/data/updated_annotations_aik_15Jun26_v1_taxonomy_v4.tsv` |
+
+The Calis-p `bins` column is not the same as the `f1_`/`f2_` prefix: it is Calis-p's number for each input fasta (bin f1 = metaT, bin f2 = metaG in sample 2: 172 and 180 rows).
+
+**2. Every ID was found.** In all 9 samples, for both isotopes, every protein ID was found in its database (no `not_found` and no unexpected prefixes). Unique proteins per sample (13C; 15N is nearly the same, with one or two extra proteins in some samples):
+
+| Sample | Depth | SAR11 | SAR116 | Prochlorococcus | Synechococcus | Nitrososphaeria | unclassified |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 2 | Surface | 16 | 12 | 6 | 6 | 1 | 3 |
+| 3 | Surface | 9 | 11 | 1 | 5 | 0 | 2 |
+| 4 | Surface | 1 | 5 | 2 | 4 | 0 | 3 |
+| 6 | DCM | 6 | 2 | 32 | 5 | 0 | 2 |
+| 7 | DCM | 4 | 2 | 26 | 6 | 0 | 2 |
+| 8 | DCM | 4 | 3 | 20 | 4 | 0 | 1 |
+| 10 | UpMeso | 2 | 0 | 1 | 1 | 0 | 0 |
+| 11 | UpMeso | 1 | 0 | 0 | 1 | 0 | 0 |
+| 12 | UpMeso | 2 | 0 | 1 | 1 | 0 | 0 |
+
+Surface is mostly SAR11 and SAR116, DCM is dominated by Prochlorococcus (mostly from metaT), and UpMeso has very few proteins (9 to 38 rows per file). SAR11V and SAR324 do not appear in any sample.
+
+**3. Matched files with `CalisMatchTax.jl`.** Each `filtered.csv` is copied (originals untouched) with these added columns:
+
+- `protein_source`: `metaG_15m`, `metaG_200m` or `metaT`
+- `tax1` to `tax7`: domain, phylum, class, order, family, genus, species. For metaG the columns were renamed; metaT already uses this order. Names differ between the two taxonomies (e.g. SAR11 is `Pelagibacterales` in metaG and `SAR11 clade` in metaT), so `group` is the column to compare across sources.
+- `group`: one of the 7 groups, or `unclassified`
+- `sample` and `depth`
+
+**4. Ratio by depth, per group.** One point = one Calis-p row; n under each box = number of rows.
+
+$(LocalResource("/Users/mtorres4/project/CalisMatchTax.jl/figures/13C_ratio_na_by_depth_per_group_boxplot.png", :width => 800))
+
+$(LocalResource("/Users/mtorres4/project/CalisMatchTax.jl/figures/15N_ratio_na_by_depth_per_group_boxplot.png", :width => 800))
+
+Same plot as above, with the dots colored by the lowest taxon name available (species, or the next rank up), and whether it came from metaG or metaT:
+
+$(LocalResource("/Users/mtorres4/project/CalisMatchTax.jl/figures/13C_ratio_na_by_depth_per_group_boxplot_lowest_taxon.png", :width => 800))
+
+$(LocalResource("/Users/mtorres4/project/CalisMatchTax.jl/figures/15N_ratio_na_by_depth_per_group_boxplot_lowest_taxon.png", :width => 800))
+
+**5. Ratio statistics.** `ratio_na` per group and depth
+
+13C:
+
+| Group | Depth | Rows | Peptides | Proteins | Min | Median | Mean | Max |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| SAR11 | Surface | 134 | 19 | 18 | -0.0006 | 0.0079 | 0.0097 | 0.0467 |
+| SAR11 | DCM | 130 | 10 | 8 | -0.0001 | 0.0073 | 0.0077 | 0.0236 |
+| SAR11 | UpMeso | 51 | 2 | 2 | 0.0016 | 0.0082 | 0.0093 | 0.0415 |
+| SAR116 | Surface | 305 | 24 | 16 | 0.0010 | 0.0092 | 0.0097 | 0.0281 |
+| SAR116 | DCM | 13 | 4 | 4 | 0.0015 | 0.0127 | 0.0162 | 0.0402 |
+| Prochlorococcus | Surface | 58 | 8 | 7 | -0.0011 | 0.0099 | 0.0098 | 0.0168 |
+| Prochlorococcus | DCM | 416 | 59 | 48 | -0.0013 | 0.0088 | 0.0103 | 0.1181 |
+| Prochlorococcus | UpMeso | 13 | 2 | 2 | 0.0053 | 0.0099 | 0.0097 | 0.0149 |
+| Synechococcus | Surface | 81 | 10 | 9 | 0.0004 | 0.0073 | 0.0107 | 0.0452 |
+| Synechococcus | DCM | 132 | 10 | 7 | -0.0015 | 0.0066 | 0.0080 | 0.0473 |
+| Synechococcus | UpMeso | 18 | 1 | 1 | -0.0003 | 0.0011 | 0.0057 | 0.0459 |
+| Nitrososphaeria | Surface | 38 | 1 | 1 | 0.0072 | 0.0087 | 0.0088 | 0.0104 |
+| unclassified | Surface | 87 | 8 | 5 | 0.0017 | 0.0082 | 0.0099 | 0.0371 |
+| unclassified | DCM | 25 | 6 | 2 | 0.0038 | 0.0089 | 0.0097 | 0.0233 |
+
+15N:
+
+| Group | Depth | Rows | Peptides | Proteins | Min | Median | Mean | Max |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| SAR11 | Surface | 139 | 21 | 19 | -0.0424 | -0.0080 | 0.0004 | 0.1712 |
+| SAR11 | DCM | 144 | 11 | 9 | -0.0307 | -0.0096 | -0.0072 | 0.0552 |
+| SAR11 | UpMeso | 54 | 2 | 2 | -0.0258 | -0.0064 | -0.0010 | 0.1554 |
+| SAR116 | Surface | 308 | 25 | 16 | -0.0329 | -0.0037 | -0.0014 | 0.0723 |
+| SAR116 | DCM | 13 | 4 | 4 | -0.0334 | 0.0096 | 0.0186 | 0.1045 |
+| Prochlorococcus | Surface | 62 | 10 | 9 | -0.0401 | -0.0005 | -0.0016 | 0.0634 |
+| Prochlorococcus | DCM | 428 | 59 | 48 | -0.0523 | -0.0058 | 0.0009 | 0.6182 |
+| Prochlorococcus | UpMeso | 13 | 2 | 2 | -0.0145 | -0.0001 | -0.0008 | 0.0148 |
+| Synechococcus | Surface | 81 | 10 | 9 | -0.0346 | -0.0107 | 0.0020 | 0.1036 |
+| Synechococcus | DCM | 138 | 11 | 8 | -0.0384 | -0.0114 | -0.0037 | 0.1680 |
+| Synechococcus | UpMeso | 16 | 1 | 1 | -0.0286 | -0.0234 | -0.0092 | 0.1102 |
+| Nitrososphaeria | Surface | 38 | 1 | 1 | -0.0098 | -0.0047 | -0.0044 | 0.0011 |
+| unclassified | Surface | 89 | 8 | 5 | -0.0314 | -0.0072 | -0.0000 | 0.1103 |
+| unclassified | DCM | 28 | 6 | 2 | -0.0211 | -0.0032 | -0.0020 | 0.0185 |
+
+13C medians are positive and similar across groups (about 0.007 to 0.013), with Synechococcus at UpMeso lower (0.0011, a single protein). 15N medians are mostly negative and the spread is much wider, with a few high outliers (Prochlorococcus DCM max 0.618).
 """
-
-# ╔═╡ 485bf7f6-23d5-4e60-9c61-3a2d0a0cbbcd
-md"""
-### 1. Load the data
-
-Each sample has a `<sample>.grouped.csv` (Calis-P output plus a `group` column).
-For each isotope we stack all labelled samples into one table, record which sample
-each row came from, and add a readable depth name.
-"""
-
-# ╔═╡ 8de42c53-8128-4d18-a74e-753b9e3dbdca
-md"""
-Set paths
-"""
-
-# ╔═╡ 4b9c0ddd-fa54-4cf0-affe-7dcc9b7e9eff
-begin
-    DATA_DIR  = "/Users/mtorres4/project/metaP-SIP/data/final_metaGT_2PS_grouped_twopassDIA"
-    FIG_DIR   = "/Users/mtorres4/project/metaP-SIP/figures"
-    RATIO_COL = "ratio_na"
-    UNLABELLED_SAMPLES = [1, 5, 9]
-
-    DEPTH_NAMES = Dict("surface" => "Surface", "dcm" => "DCM", "upper_meso" => "Upper Mesopelagic")
-    DEPTH_ORDER = ["Surface", "DCM", "Upper Mesopelagic"]
-    GROUP_ORDER = ["SAR11", "SAR116", "Prochlorococcus", "Synechococcus", "Nitrososphaeria"]
-end
-
-# ╔═╡ 76daf0e8-a8cd-4a25-9490-15a7daa10454
-"""
-    load_by_sample(path)
-
-Sample number from a file name like `..._7.grouped.csv` (returns 7).
-"""
-function load_by_sample(path)
-    m = match(r"_(\d+)\.grouped\.csv$", basename(path))
-    m === nothing && error("No sample number in $(basename(path))")
-    return parse(Int, m[1])
-end
-
-# ╔═╡ bbfdc98b-f4af-43a9-ad0d-1b26e5cf1605
-"""
-    load_isotope_label(data_dir, iso, skip_samples, depth_names)
-
-Stack all `*.grouped.csv` files for isotope `iso`, leaving out `skip_samples`.
-"""
-function load_isotope_label(data_dir, iso, skip_samples, depth_names)
-    files = String[]
-    for d in readdir(joinpath(data_dir, iso); join=true)
-        isdir(d) && endswith(d, ".txt") || continue
-        for f in readdir(d; join=true)
-            endswith(f, ".grouped.csv") && push!(files, f)
-        end
-    end
-    keep = filter(f -> load_by_sample(f) ∉ skip_samples, files)
-
-    tables = [CSV.read(f, DataFrame) for f in keep]
-    df = reduce(vcat, tables; cols=:union, source="sample_id" => load_by_sample.(keep))
-    df.nominal_depth = get.(Ref(depth_names), df.depth, missing)
-    return df
-end
-
-# ╔═╡ 0b630650-7695-47dd-a35f-131c71ec5f3e
-df_13c = load_isotope_label(DATA_DIR, "13C", UNLABELLED_SAMPLES, DEPTH_NAMES)
-
-# ╔═╡ 126aa43b-9c09-4f76-ad1d-aa5f6a19709f
-df_15n = load_isotope_label(DATA_DIR, "15N", UNLABELLED_SAMPLES, DEPTH_NAMES)
-
-# ╔═╡ d5b381bb-0cdf-4395-8656-36aefc5b2c77
-combine(groupby(df_13c, [:sample_id, :nominal_depth]), nrow => :n_rows)
-
-# ╔═╡ c98b62a9-cfeb-4c41-ab05-fe0d6de3696a
-combine(groupby(df_13c, [:sample_id, :nominal_depth]), nrow => :n_rows)
-
-# ╔═╡ 0fcc4dd1-3f8e-4048-9def-07e6a6f19ec6
-begin
-    to_number(x::Real) = Float64(x)
-    to_number(x::AbstractString) = something(tryparse(Float64, x), missing)
-    to_number(::Missing) = missing
-end
-
-# ╔═╡ 35a78a7d-6eb1-4760-a005-6670db2c6802
-"""
-    clean_ratios(df, ratio_col)
-
-Table with columns group, depth, ratio and sample_id, with no missing values.
-"""
-function clean_ratios(df, ratio_col)
-    out = DataFrame(group     = df.group,
-                    depth     = df.nominal_depth,
-                    ratio     = to_number.(df[!, ratio_col]),
-                    sample_id = df.sample_id)
-    return dropmissing(out)
-end
-
-# ╔═╡ baa1609e-86fd-452c-bd64-0cededcd45bb
-clean_13c = clean_ratios(df_13c, RATIO_COL)
-
-# ╔═╡ 084b156a-f2d7-44ff-a729-89116ca67e16
-clean_15n = clean_ratios(df_15n, RATIO_COL)
-
-# ╔═╡ c8d97350-1f25-43f7-b47a-721209d55fe0
-md"### 2. Plot ratio by group"
-
-# ╔═╡ 4331915d-8042-4986-a682-6a4c105b20a3
-"""
-    plot_ratio_by_group(d, ylabel; depth_order, group_order, ylims=nothing)
-
-One panel per depth, one box per group, shared y axis.
-"""
-function plot_ratio_by_group(d, ylabel; depth_order, group_order, ylims=nothing)
-    fig  = Figure(size=(1600, 750), fontsize=28)
-    pos  = Dict(g => i for (i, g) in enumerate(group_order))   # group name -> x position
-    rng  = Xoshiro(1)                                          # same jitter every run
-    axes = Axis[]
-
-    for (k, depth) in enumerate(depth_order)
-        ax = Axis(fig[1, k]; title=depth, ylabel=ylabel,
-                  xticks=(1:length(group_order), group_order),
-                  xticklabelrotation=π/4, xticklabelalign=(:right, :center))
-        push!(axes, ax)
-
-        sub = d[(d.depth .== depth) .& in.(d.group, Ref(group_order)), :]
-        x = [pos[g] for g in sub.group]
-
-        boxplot!(ax, x, sub.ratio; show_outliers=false, color=(:white, 0),
-                 strokecolor=:black, strokewidth=2.5,
-                 whiskercolor=:black, whiskerlinewidth=2.5,
-                 mediancolor=:black, medianlinewidth=2.5)
-        scatter!(ax, x .+ 0.06 .* randn(rng, length(x)), sub.ratio;
-                 markersize=14,
-                 color=(:gray, 0.4),
-                 strokecolor=:black,
-                 strokewidth=1)
-
-        k > 1 && hideydecorations!(ax; grid=false, ticks=false)   # like sharey
-    end
-
-    linkyaxes!(axes...)
-    ylims === nothing || ylims!(axes[1], ylims...)
-    return fig
-end
-
-# ╔═╡ 624c3785-ce17-484d-ad38-82bfeadf1b64
-fig_group_13c = plot_ratio_by_group(clean_13c, "Ratio 13C/12C";
-    depth_order=DEPTH_ORDER, group_order=GROUP_ORDER, ylims=(-0.01, 0.1))
-
-# ╔═╡ 11fe8494-d252-4c82-b5ac-e1888f24411c
-fig_group_15n = plot_ratio_by_group(clean_15n, "Ratio 15N/14N";
-    depth_order=DEPTH_ORDER, group_order=GROUP_ORDER, ylims=(-0.05, 0.2))
-
-# ╔═╡ 6f8bbbe7-23d1-4622-ade9-7ca88cfd9999
-md"""
-### 3. Plot ratio by depth
-
-* **Kruskal-Wallis** across all depths for each group.
-
-Stars: ns p ≥ 0.05, * < 0.05, ** < 0.01, *** < 0.001, **** < 0.0001.
-"""
-
-# ╔═╡ c42aaf31-18f6-423b-881b-fd300e4f5670
-stars(p) = p < 1e-4 ? "****" : p < 1e-3 ? "***" : p < 1e-2 ? "**" : p < 0.05 ? "*" : "ns"
-
-# ╔═╡ 1f84303d-b245-435b-bac2-d6d1ea462829
-"""
-    ratios_by_depth(d, group, depth_order)
-
-Depths that have data for `group`, and the ratios at each of those depths.
-"""
-function ratios_by_depth(d, group, depth_order)
-    sub    = d[d.group .== group, :]
-    depths = [dep for dep in depth_order if any(sub.depth .== dep)]
-    data   = [sub.ratio[sub.depth .== dep] for dep in depths]
-    return depths, data
-end
-
-# ╔═╡ 2ff9d196-0f2d-45ca-9be2-0cb11fd2e2b4
-function kruskal_table(d; depth_order, group_order)
-    out = DataFrame(group=String[], n_depths=Int[], p=Float64[], stars=String[])
-    for g in group_order
-        depths, data = ratios_by_depth(d, g, depth_order)
-        length(data) >= 2 || continue
-        p = pvalue(KruskalWallisTest(data...))
-        push!(out, (g, length(data), p, stars(p)))
-    end
-    return out
-end
-
-# ╔═╡ 8cc1151d-10bc-4ea3-9454-05920d9613c2
-function pairwise_table(d; depth_order, group_order)
-    out = DataFrame(group=String[], depth_a=String[], depth_b=String[],
-                    n_a=Int[], n_b=Int[], p_adj=Float64[], stars=String[],
-                    i=Int[], j=Int[])
-    for g in group_order
-        depths, data = ratios_by_depth(d, g, depth_order)
-        pairs = [(i, j) for i in eachindex(data) for j in eachindex(data) if i < j]
-        sort!(pairs; by = ij -> ij[2] - ij[1])          # short brackets first
-        for (i, j) in pairs
-            p = pvalue(MannWhitneyUTest(data[i], data[j]))
-            p_adj = min(1.0, p * length(pairs))         # Bonferroni
-            push!(out, (g, depths[i], depths[j], length(data[i]), length(data[j]),
-                        p_adj, stars(p_adj), i, j))
-        end
-    end
-    return out
-end
-
-# ╔═╡ 9b8e119d-1ef1-4919-ba64-220762b01272
-kw_13c = kruskal_table(clean_13c; depth_order=DEPTH_ORDER, group_order=GROUP_ORDER)
-
-# ╔═╡ de4ee147-fe06-46e4-9441-6c2c91ad458c
-mw_13c = pairwise_table(clean_13c; depth_order=DEPTH_ORDER, group_order=GROUP_ORDER)
-
-# ╔═╡ f824f3c7-e61d-4a94-852d-fb911f5e781b
-kw_15n = kruskal_table(clean_15n; depth_order=DEPTH_ORDER, group_order=GROUP_ORDER)
-
-# ╔═╡ f0fd6d56-61ac-48e6-b659-3eb86432d9b6
-mw_15n = pairwise_table(clean_15n; depth_order=DEPTH_ORDER, group_order=GROUP_ORDER)
-
-# ╔═╡ 1e48118a-d07d-49ab-98a1-84e0c5996c6a
-"""
-    plot_ratio_by_depth(d, mw, kw, ylabel; depth_order, group_order, ylims=nothing)
-
-One panel per group, one box per depth. Brackets and titles come from the
-pairwise (`mw`) and Kruskal-Wallis (`kw`) tables.
-"""
-function plot_ratio_by_depth(d, mw, kw, ylabel; depth_order, group_order, ylims=nothing)
-    fig  = Figure(size=(1900, 750), fontsize=28)
-    rng  = Xoshiro(1)
-    axes = Axis[]
-
-    # bracket heights: start just above the top of the data, or of the zoomed view
-    in_groups = d[in.(d.group, Ref(group_order)), :]
-    y_lo   = ylims === nothing ? minimum(in_groups.ratio) : ylims[1]
-    y_top  = ylims === nothing ? maximum(in_groups.ratio) : ylims[2]
-    y_step = 0.07 * (y_top - y_lo)
-    n_levels = maximum(count(==(g), mw.group) for g in group_order)   # most brackets in one panel
-
-    for (k, g) in enumerate(group_order)
-        depths, data = ratios_by_depth(d, g, depth_order)
-
-        kw_row = kw[kw.group .== g, :]
-        title = if nrow(kw_row) == 1
-            p_str = @sprintf("%.2e", kw_row.p[1])
-            "$g\nKruskal-Wallis p=$p_str"
-        else
-            g
-        end
-
-        ax = Axis(fig[1, k];
-            title,
-            ylabel,
-            xticks = (1:length(depths), depths),
-            xticklabelrotation = π/4,
-            xticklabelalign = (:right, :center),
-                  xgridvisible = false,
-            yminorgridvisible = true,
-            yminorticks = IntervalsBetween(5),
-            yminorgridcolor = (:gray, 0.15)
-        )
-        push!(axes, ax)
-        k > 1 && hideydecorations!(ax; grid=false, minorgrid=false, ticks=false)
-        isempty(data) && continue
-
-        x = reduce(vcat, [fill(i, length(v)) for (i, v) in enumerate(data)])
-        y = reduce(vcat, data)
-        boxplot!(ax, x, y;
-            show_outliers=false,
-            color=(:white, 0),
-            strokecolor=:black,
-            strokewidth=2.5,
-            whiskercolor=:black,
-            whiskerlinewidth=2.5,
-            mediancolor=:black,
-            medianlinewidth=2.5
-        )
-        scatter!(ax, x .+ 0.06 .* randn(rng, length(x)), y;
-            markersize=14,
-            color=(:gray, 0.4),
-            strokecolor=:black,
-            strokewidth=1
-        )
-
-        for (level, r) in enumerate(eachrow(mw[mw.group .== g, :]))
-            h = y_top + y_step * level
-            lines!(ax, [r.i, r.i, r.j, r.j], [h - 0.2y_step, h, h, h - 0.2y_step];
-                   color=:black, linewidth=1)
-            text!(ax, (r.i + r.j) / 2, h; text=r.stars, align=(:center, :bottom))
-        end
-    end
-
-    linkyaxes!(axes...)
-    ylims === nothing || ylims!(axes[1], ylims[1], y_top + y_step * (n_levels + 1))
-    return fig
-end
-
-
-# ╔═╡ b72fe547-3421-40e4-8f63-081d1c00ecd3
-fig_depth_13c = plot_ratio_by_depth(clean_13c, mw_13c, kw_13c, "Ratio 13C/12C";
-    depth_order=DEPTH_ORDER, group_order=GROUP_ORDER, ylims=(-0.01, 0.05))
-
-# ╔═╡ f22a0252-3add-4d4c-8dc9-40b2163f3a58
-fig_depth_15n = plot_ratio_by_depth(clean_15n, mw_15n, kw_15n, "Ratio 15N/14N";
-    depth_order=DEPTH_ORDER, group_order=GROUP_ORDER, ylims=(-0.05, 0.1))
-
-# ╔═╡ 54f6b63d-52eb-4ac1-9e82-b99ca03fd996
-html"""
-<em>Last updated: <time id="last-updated" datetime="$(Dates.format(now(UTC), "yyyy-mm-ddTHH:MM:SS"))Z">just now</time></em>
-
-<script>
-{
-	const el = currentScript.parentElement.querySelector("#last-updated");
-	
-	function updateTimeAgo() {
-		if (!el) return;
-		const past = new Date(el.getAttribute("datetime"));
-		const seconds = Math.floor((new Date() - past) / 1000);
-
-		const intervals = [
-			{ label: "year", seconds: 31536000 },
-			{ label: "month", seconds: 2592000 },
-			{ label: "day", seconds: 86400 },
-			{ label: "hour", seconds: 3600 },
-			{ label: "minute", seconds: 60 }
-		];
-
-		for (const i of intervals) {
-			const count = Math.floor(seconds / i.seconds);
-			if (count >= 1) {
-				el.textContent = `${count} ${i.label}${count > 1 ? "s" : ""} ago`;
-				return;
-			}
-		}
-		el.textContent = "just now";
-	}
-
-	updateTimeAgo();
-	const timer = setInterval(updateTimeAgo, 60000);
-
-	// Pluto lifecycle hook: clean up the interval if the cell re-runs
-	invalidation.then(() => clearInterval(timer));
-}
-</script>
-"""
-
 
 # ╔═╡ 00000000-0000-0000-0000-000000000001
 PLUTO_PROJECT_TOML_CONTENTS = """
@@ -2604,36 +2351,6 @@ version = "4.2.0+0"
 # ╟─d5e98923-a63d-4767-b6a7-cbd46ef6e162
 # ╟─78d28408-1672-4c58-bcbd-a09fbb68c839
 # ╟─147742ea-d35d-4644-a067-833f1fcb9b46
-# ╟─416d4b70-76f3-4cfa-b2bc-fd6f0a829af9
-# ╟─485bf7f6-23d5-4e60-9c61-3a2d0a0cbbcd
-# ╟─8de42c53-8128-4d18-a74e-753b9e3dbdca
-# ╟─4b9c0ddd-fa54-4cf0-affe-7dcc9b7e9eff
-# ╟─76daf0e8-a8cd-4a25-9490-15a7daa10454
-# ╟─bbfdc98b-f4af-43a9-ad0d-1b26e5cf1605
-# ╠═0b630650-7695-47dd-a35f-131c71ec5f3e
-# ╟─126aa43b-9c09-4f76-ad1d-aa5f6a19709f
-# ╟─d5b381bb-0cdf-4395-8656-36aefc5b2c77
-# ╟─c98b62a9-cfeb-4c41-ab05-fe0d6de3696a
-# ╟─0fcc4dd1-3f8e-4048-9def-07e6a6f19ec6
-# ╟─35a78a7d-6eb1-4760-a005-6670db2c6802
-# ╟─baa1609e-86fd-452c-bd64-0cededcd45bb
-# ╟─084b156a-f2d7-44ff-a729-89116ca67e16
-# ╟─c8d97350-1f25-43f7-b47a-721209d55fe0
-# ╟─4331915d-8042-4986-a682-6a4c105b20a3
-# ╟─624c3785-ce17-484d-ad38-82bfeadf1b64
-# ╟─11fe8494-d252-4c82-b5ac-e1888f24411c
-# ╟─6f8bbbe7-23d1-4622-ade9-7ca88cfd9999
-# ╟─c42aaf31-18f6-423b-881b-fd300e4f5670
-# ╟─1f84303d-b245-435b-bac2-d6d1ea462829
-# ╟─2ff9d196-0f2d-45ca-9be2-0cb11fd2e2b4
-# ╟─8cc1151d-10bc-4ea3-9454-05920d9613c2
-# ╟─9b8e119d-1ef1-4919-ba64-220762b01272
-# ╟─de4ee147-fe06-46e4-9441-6c2c91ad458c
-# ╟─f824f3c7-e61d-4a94-852d-fb911f5e781b
-# ╟─f0fd6d56-61ac-48e6-b659-3eb86432d9b6
-# ╟─1e48118a-d07d-49ab-98a1-84e0c5996c6a
-# ╟─b72fe547-3421-40e4-8f63-081d1c00ecd3
-# ╟─f22a0252-3add-4d4c-8dc9-40b2163f3a58
-# ╟─54f6b63d-52eb-4ac1-9e82-b99ca03fd996
+# ╟─fa5a00bb-c107-498e-8a00-0b9fca1fa0fc
 # ╟─00000000-0000-0000-0000-000000000001
 # ╟─00000000-0000-0000-0000-000000000002
