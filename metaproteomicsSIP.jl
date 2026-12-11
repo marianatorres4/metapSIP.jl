@@ -7,18 +7,18 @@ using InteractiveUtils
 # ╔═╡ 69583342-f1c3-4e9a-95fe-7c926c45e78b
 using CSV, DataFrames, CairoMakie, HypothesisTests, PlutoUI, Random, Printf, Dates
 
+# ╔═╡ 12f1bb65-79c2-4149-89e8-e5c13795f5d4
+TableOfContents()
+
 # ╔═╡ a29cd6ea-f066-11f1-a84b-19c49c90846c
 md"""
 # Purine-mediated cryptic nitrogen cycling among ocean microbes revealed by Metaproteomics-Stable Isotope Probing
 
-*Last updated: $(Dates.format(today(), "yyyy-mm-dd"))*
+*Last updated: $(Dates.format(today(), "dd-mm-yyyy"))*
 
 Calis-P isotope ratios (`ratio_na`) for proteins tagged with a taxonomic group,
 compared across groups and depths. Unlabelled control samples (1, 5, 9) are excluded.
 """
-
-# ╔═╡ 12f1bb65-79c2-4149-89e8-e5c13795f5d4
-TableOfContents()
 
 # ╔═╡ 06d82070-6384-4f85-8c89-d1edfc8c1e82
 md"""
@@ -170,8 +170,186 @@ While the rules above are used for the metaG subsetting, the IDs from Arianna's 
 - Cyanobium → Synechococcus; family-only Prochlorococcaceae → Prochlorococcus
 
 Both sets need the same group names before combining. The metaG subset currently calls the archaea `Thaumarchaeota`, while metaT `tax8` calls them `Nitrososphaeria`
+"""
+
+# ╔═╡ f7095cdd-f7cd-40d4-b1c4-4dcb2a382b86
+md"""
+### Step 3a: Subsetting: in detail
+
+The metaT and metaG IDs come from different pipelines, each with its own annotation file and taxonomy, so each is subset with its own file and its own rules:
+
+| | metaT (Arianna) | metaG (Meren) |
+|---|---|---|
+| IDs | transcript IDs, e.g. `megahit_HN006_k141_...p1` | `f1_` (15m) / `f2_` (200m) + `gene_callers_id` |
+| Annotation file | `updated_annotations_aik_15Jun26.tsv` | `BATS_06092025_15m-gene_annotations.tsv`, `BATS_05092025_200m-gene_annotations.tsv` |
+| Taxonomy | Eukulele (`mar2026_eukulele_class`, one `;` string) | GTDB (separate `domain` ... `species` columns) |
+| Pipeline | `metaT_pipeline` (`MetaTTaxonomy`) | `metaG_pipeline` (`MetaGTaxonomy`) |
+| Groups | 5 | 7 |
+
+Both pipelines work the same way: all database-specific choices (file, columns, rules) live in `config.jl`, the rules are a list checked top to bottom where the first match wins, and each step (`src/1_...` to `src/8_...`) can be run and checked on its own. Below is how the groups were decided, first for metaT, then for metaG.
+
+#### metaT: Arianna's database
+
+**1. Load and clean.** The TSV has 78,161 rows x 50 columns, but 65,912 rows are entirely empty. Removing them leaves 12,249 transcripts id's, all with unique IDs and a Eukulele annotation (`mar2026_eukulele_class`).
+
+```text
+first(df.mar2026_eukulele_class, 6)
+ "Archaea;Thaumarchaeota"
+ ...
+ "Archaea;Thaumarchaeota;Marine Group I;Cenarchaeales"
+```
+
+**2. Split `mar2026_eukulele_class`.** The `mar2026_eukulele_class` has 2 to 8 elements separated by a `;`. All 4,645 eight-element repeat the first element at the end, so only positions 1 to 7 are kept (we name them `tax1` ... `tax7`). `tax8` is reserved for the "group".
+
+| Position | Annotated | Missing |
+|---|---:|---:|
+| tax1 | 12249 | 0 |
+| tax2 | 12249 | 0 |
+| tax4 | 12243 | 6 |
+| tax6 | 11341 | 908 |
+| tax7 | 8527 | 3722 |
+
+**3. Rules for searching groups of interest** (`SAR11`, `Pelagiba`, `SAR116`, `Puniceispirill`, `Prochloroc`, `Syn`, `Cyanobium`, `Thaumarchaeota`, `Nitrososphaer`) to see at which position each group sits.
+
+| Column | Value | Group |
+|---|---|---|
+| tax4 | SAR11 clade | SAR11 |
+| tax4 | SAR116 | SAR116 |
+| tax6 | Prochlorococcus | Prochlorococcus |
+| tax6 | Synechococcus | Synechococcus |
+| tax6 | Cyanobium | Synechococcus |
+| tax2 | Thaumarchaeota | Nitrososphaeria |
+
+We use `Nitrososphaeria` are the label for `Thaumarchaeota`, so the name matches metaG.
+
+**4. First classification and near-miss check.** Without the Cyanobium rule, 223 transcripts were unclassified. Cyanobium (16 transcripts) sits in `Prochlorococcaceae` in this taxonomy, but it is a Synechococcus-like picocyanobacterium, so it was added to Synechococcus:
+
+```text
+unique(select(cyanobium, :tax5, :tax6, :tax7, :tax8))
+ Row │ tax5                tax6        tax7                        tax8
+─────┼──────────────────────────────────────────────────────────────────────
+   1 │ Prochlorococcaceae  Cyanobium   missing                     missing
+   2 │ Prochlorococcaceae  Cyanobium   Cyanobium gracile PCC 6307  missing
+   3 │ Prochlorococcaceae  Cyanobium   Cyanobium PCC 7001          missing
+```
+
+**5. What is left unclassified.** The remaining 207 transcripts are 204 `Prochlorococcaceae` and 3 `Prochlorotrichaceae` with no genus. The older family/genus annotations do not help (197 uninformative, 4 suggest Prochlorococcus, 1 Synechococcus, 2 Pelagibacter), so they stay unclassified, with no individual exceptions.
+
+```text
+ Row │ family                        genus       species   count
+─────┼───────────────────────────────────────────────────────────
+   1 │ NA                            NA          NA          138
+   2 │ Unknown                       Unknown     Unknown      40
+   3 │ No genus                      Unknown     Unknown      11
+   4 │ No genus                      No species  Unknown       8
+   5 │ Candidatus Pelagibacter       No species  Unknown       2
+   6 │ unclassified Prochlorococcus  No species  Unknown       2
+   7 │ unclassified Prochlorococcus  Unknown     Unknown       2
+   8 │ unclassified Synechococcus    Unknown     Unknown       1
+```
+
+**6. Final metaT groups.** 12,042 of 12,249 transcripts (98.31%) are classified.
+
+| Group | Transcripts | tax7 annotated (%) | Unique tax7 |
+|---|---:|---:|---:|
+| SAR11 | 3,761 | 54.88 | 4 |
+| SAR116 | 901 | 36.96 | 2 |
+| Prochlorococcus | 4,888 | 83.69 | 13 |
+| Synechococcus (incl. 16 Cyanobium) | 2,223 | 87.04 | 17 |
+| Nitrososphaeria | 269 | 38.66 | 8 |
+| Unclassified | 207 | | |
+| **Total** | **12,249** | | |
 
 """
+
+# ╔═╡ 18bfadcb-2ffb-43ee-ab29-70fb3b2577ff
+(LocalResource("/Users/mtorres4/project/metaT_pipeline/figures/metaT_classification_total.png", :width => 800))
+
+# ╔═╡ 75bff5b4-233c-433b-9b2a-8196c7bf455c
+(LocalResource("/Users/mtorres4/project/metaT_pipeline/figures/metaT_strain_resolution.png", :width => 800))
+
+# ╔═╡ a24fc7ea-b92e-4626-893f-7818bb8ecef8
+md"""
+#### metaG: Meren's 15m and 200m databases
+
+Use the most updated annotations files from Zenodo: [15m database](https://zenodo.org/records/24233228) and [200m database](https://zenodo.org/records/24213044).
+
+**1. Inspect.** The files are very large (15m: 3.5 GB, 9,521,314 genes x 38 columns; 200m: 15,816,258 genes), so only the ID and taxonomy columns are loaded. `gene_callers_id` is unique in both. Taxonomy is GTDB, already split into rank columns (unlike metaT before).
+
+| taxonomy_status | 15m | 200m |
+|---|---:|---:|
+| classified | 8,886,475 | 14,767,239 |
+| no_diamond_hits | 629,831 | 1,042,561 |
+| not_searched | 5,008 | 6,458 |
+
+**2.  Rules for searching groups of interest.** Each group is matched at the rank where GTDB names it:
+
+| Column | Match | Value | Group |
+|---|---|---|---|
+| order | is | Pelagibacterales | SAR11 |
+| order | is | HIMB59 | SAR11V | (we chose the V since it's SAR clade V)|
+| order | is | Puniceispirillales | SAR116 |
+| phylum | is | SAR324 | SAR324 |
+| genus | starts with | Prochlorococcus | Prochlorococcus |
+| genus | starts with | Synechococcus | Synechococcus |
+| genus | is | Parasynechococcus, RCC307, Cyanobium, Cyanobium_A | Synechococcus |
+| class | is | Nitrososphaeria | Nitrososphaeria |
+
+- **SAR11V (HIMB59):** historically SAR11 subclade V. It is large at 15m (723,518 genes), so it is kept as its own group to see how it behaves after Proteome Discoverer instead of merging it into SAR11.
+- **SAR324:** added because it is the largest named lineage at 200m.
+- **Prochlorococcus:** split into several genera.
+- **Synechococcus:** `Synechococcus*` and `Parasynechococcus`, plus `RCC307` (2,460 genes at 15m; marine Synechococcus subcluster 5.3, counted as Synechococcus in metaT) and `Cyanobium`/`Cyanobium_A` (same choice as metaT). Excluded: `Vulcanococcus`, `BAIKAL-G1` and `AG-*` Cyanobiaceae genera.
+- **Nitrososphaeria:** kept at class level. At 200m this includes 82 Geothermarchaeales genes, which we leave in.
+
+3. Double-checking: After classifying, the unclassified genes are searched for names close to the groups (`Pelagibacter`, `HIMB59`, `SAR116`, `SAR324`, `Prochloro`, `Synechococc`, `Cyanobi`, `Nitroso`). At 200m everything found is correctly excluded:
+
+| Lineage found | Genes (200m) | Why excluded |
+|---|---:|---|
+| Prochloron | 1 | not Prochlorococcus |
+| Nitrosomonadaceae / Nitrosococcales | ~825 | bacterial ammonia oxidizers |
+| Nitrososphaeria_A / Caldarchaeales | 23 | different class from Nitrososphaeria |
+
+**4. Top unclassified orders.** This shows what is left out and whether a large group is missing (this is how SAR11V and SAR324 were added):
+
+| 15m order | Genes | | 200m order | Genes |
+|---|---:|---|---|---:|
+| ~~HIMB59~~ (now SAR11V) | 723,518 | | ~~SAR324~~ (now a group) | |
+| SAR86 | 555,347 | | Marinisomatales | 854,332 |
+| Pseudomonadales | 500,279 | | Arenicellales | 547,821 |
+| Flavobacteriales | 414,627 | | Poseidoniales | 335,603 |
+| Rhodobacterales | 332,306 | | ... | |
+
+Poseidoniales is Marine Group II (Thermoplasmatota), not Nitrososphaeria, so it stays out.
+
+the low Prochlorococcus count?
+
+**5. Final metaG groups.**
+
+| Group | 15m | % | 200m | % |
+|---|---:|---:|---:|---:|
+| SAR11 | 1,989,982 | 20.90 | 885,963 | 5.60 |
+| SAR11V | 723,518 | 7.60 | 233,886 | 1.48 |
+| SAR116 | 816,033 | 8.57 | 25,104 | 0.16 |
+| SAR324 | 22,503 | 0.24 | 1,202,877 | 7.61 |
+| Prochlorococcus | 511,034 | 5.37 | 17,216 | 0.11 |
+| Synechococcus | 161,164 | 1.69 | 2,396 | 0.02 |
+| Nitrososphaeria | 485 | 0.01 | 277,337 | 1.75 |
+| Unclassified | 5,296,595 | 55.63 | 13,171,479 | 83.28 |
+| **Total** | **9,521,314** | | **15,816,258** | |
+
+The surface groups (SAR11, SAR116, Pro, Syn) are low at 200m, while SAR324 and Nitrososphaeria increase
+
+"""
+
+# ╔═╡ d5e98923-a63d-4767-b6a7-cbd46ef6e162
+(LocalResource("/Users/mtorres4/project/metaG_pipeline/figures/15m_vs_200m_database_size.png", :width => 500))
+
+
+# ╔═╡ 78d28408-1672-4c58-bcbd-a09fbb68c839
+(LocalResource("/Users/mtorres4/project/metaG_pipeline/figures/15m_vs_200m_composition.png", :width => 800))
+
+# ╔═╡ 147742ea-d35d-4644-a067-833f1fcb9b46
+(LocalResource("/Users/mtorres4/project/metaG_pipeline/figures/15m_vs_200m_groups.png", :width => 800))
 
 # ╔═╡ 416d4b70-76f3-4cfa-b2bc-fd6f0a829af9
 md"""
@@ -2390,6 +2568,13 @@ version = "4.2.0+0"
 # ╟─12f1bb65-79c2-4149-89e8-e5c13795f5d4
 # ╟─a29cd6ea-f066-11f1-a84b-19c49c90846c
 # ╟─06d82070-6384-4f85-8c89-d1edfc8c1e82
+# ╟─f7095cdd-f7cd-40d4-b1c4-4dcb2a382b86
+# ╟─18bfadcb-2ffb-43ee-ab29-70fb3b2577ff
+# ╟─75bff5b4-233c-433b-9b2a-8196c7bf455c
+# ╟─a24fc7ea-b92e-4626-893f-7818bb8ecef8
+# ╟─d5e98923-a63d-4767-b6a7-cbd46ef6e162
+# ╟─78d28408-1672-4c58-bcbd-a09fbb68c839
+# ╟─147742ea-d35d-4644-a067-833f1fcb9b46
 # ╟─416d4b70-76f3-4cfa-b2bc-fd6f0a829af9
 # ╟─485bf7f6-23d5-4e60-9c61-3a2d0a0cbbcd
 # ╟─8de42c53-8128-4d18-a74e-753b9e3dbdca
