@@ -185,35 +185,36 @@ The metaT and metaG IDs come from different pipelines, each with its own annotat
 | | metaT (Arianna) | metaG (Meren) |
 |---|---|---|
 | IDs | transcript IDs, e.g. `megahit_HN006_k141_...p1` | `f1_` (15m) / `f2_` (200m) + `gene_callers_id` |
-| Annotation file | `updated_annotations_aik_15Jun26.tsv` | `BATS_06092025_15m-gene_annotations.tsv`, `BATS_05092025_200m-gene_annotations.tsv` |
+| Annotation file | `updated_annotations_aik_15Jun26_v1.tsv` | `BATS_06092025_15m-gene_annotations.tsv`, `BATS_05092025_200m-gene_annotations.tsv` |
 | Taxonomy | Eukulele (`mar2026_eukulele_class`, one `;` string) | GTDB (separate `domain` ... `species` columns) |
 | Pipeline | `metaT_pipeline` (`MetaTTaxonomy`) | `metaG_pipeline` (`MetaGTaxonomy`) |
 | Groups | 5 | 7 |
 
 Both pipelines work the same way: all database-specific choices (file, columns, rules) live in `config.jl`, the rules are a list checked top to bottom where the first match wins, and each step (`src/1_...` to `src/8_...`) can be run and checked on its own. Below is how the groups were decided, first for metaT, then for metaG.
 
-#### metaT: Arianna's database
+#### metaT: Arianna's database (v1)
 
-**1. Load and clean.** The TSV has 78,161 rows x 50 columns, but 65,912 rows are entirely empty. Removing them leaves 12,249 transcripts id's, all with unique IDs and a Eukulele annotation (`mar2026_eukulele_class`).
+**1. Load.** `updated_annotations_aik_15Jun26_v1.tsv` has 78,159 transcripts. Its header has one name fewer than each row, because the first field is an unnamed row number. Read as-is, every column shifts one place to the left (e.g. `transcript_name` holds the row numbers). `load_database` detects this, names the first column `row_index`, and the columns line up again. Unlike the earlier version, v1 has no empty rows: transcripts without an annotation have `NA` as their lineage, and are treated as missing (`lineage_missing_values` in `config.jl`).
 
-```text
-first(df.mar2026_eukulele_class, 6)
- "Archaea;Thaumarchaeota"
- ...
- "Archaea;Thaumarchaeota;Marine Group I;Cenarchaeales"
-```
+**2. Split `mar2026_eukulele_class`.** The lineage has 0 to 8 elements separated by `;`.
 
-**2. Split `mar2026_eukulele_class`.** The `mar2026_eukulele_class` has 2 to 8 elements separated by a `;`. All 4,645 eight-element repeat the first element at the end, so only positions 1 to 7 are kept (we name them `tax1` ... `tax7`). `tax8` is reserved for the "group".
+| Elements | Transcripts |
+|---:|---:|
+| 0 | 1,076 |
+| 1 | 2,267 |
+| 2 | 739 |
+| 3 | 2,037 |
+| 4 | 11,205 |
+| 5 | 15,220 |
+| 6 | 18,757 |
+| 7 | 16,346 |
+| 8 | 10,514 |
 
-| Position | Annotated | Missing |
-|---|---:|---:|
-| tax1 | 12249 | 0 |
-| tax2 | 12249 | 0 |
-| tax4 | 12243 | 6 |
-| tax6 | 11341 | 908 |
-| tax7 | 8527 | 3722 |
+Of the 10,514 eight-element lineages, 8,739 repeat the first element at the end. The other 1,775 are all Eukaryota, and their 8th element is mostly `No domain`. Keeping positions 1 to 7 (`tax1` ... `tax7`) therefore loses nothing for the five groups. `tax8` is reserved for the group.
 
-**3. Rules for searching groups of interest** (`SAR11`, `Pelagiba`, `SAR116`, `Puniceispirill`, `Prochloroc`, `Syn`, `Cyanobium`, `Thaumarchaeota`, `Nitrososphaer`) to see at which position each group sits.
+v1 is much broader than the earlier file: 2,814 unique lineages, including eukaryotes, viruses and `No supergroup` placeholders.
+
+**3. Rules for searching groups of interest** (`SAR11`, `Pelagiba`, `SAR116`, `Puniceispirill`, `Prochloroc`, `Syn`, `Cyanobium`, `Thaumarchaeota`, `Nitrososphaer`). The groups sit at the same positions as before, so the rules are unchanged:
 
 | Column | Value | Group |
 |---|---|---|
@@ -224,47 +225,25 @@ first(df.mar2026_eukulele_class, 6)
 | tax6 | Cyanobium | Synechococcus |
 | tax2 | Thaumarchaeota | Nitrososphaeria |
 
-We use `Nitrososphaeria` are the label for `Thaumarchaeota`, so the name matches metaG.
+We use `Nitrososphaeria` as the label for `Thaumarchaeota`, so the name matches metaG. Cyanobium sits in `Prochlorococcaceae` in this taxonomy, but it is a Synechococcus-like picocyanobacterium, so it goes to Synechococcus.
 
-**4. First classification and near-miss check.** Without the Cyanobium rule, 223 transcripts were unclassified. Cyanobium (16 transcripts) sits in `Prochlorococcaceae` in this taxonomy, but it is a Synechococcus-like picocyanobacterium, so it was added to Synechococcus:
+**4. What the rules correctly leave out.** Prochlorococcus phages appear only at `tax7` under Viruses, and other cyanobacteria (e.g. Synechocystis, Thermosynechococcaceae) and ammonia-oxidizing bacteria (Nitrosomonas, Nitrosococcus) do not match any rule, so they stay unclassified.
 
-```text
-unique(select(cyanobium, :tax5, :tax6, :tax7, :tax8))
- Row │ tax5                tax6        tax7                        tax8
-─────┼──────────────────────────────────────────────────────────────────────
-   1 │ Prochlorococcaceae  Cyanobium   missing                     missing
-   2 │ Prochlorococcaceae  Cyanobium   Cyanobium gracile PCC 6307  missing
-   3 │ Prochlorococcaceae  Cyanobium   Cyanobium PCC 7001          missing
-```
+**5. Final metaT groups.** 12,042 of 78,159 transcripts (15.4%) are classified. Most of the remaining 66,117 are other taxa or have no annotation (`NA`).
 
-**5. What is left unclassified.** The remaining 207 transcripts are 204 `Prochlorococcaceae` and 3 `Prochlorotrichaceae` with no genus. The older family/genus annotations do not help (197 uninformative, 4 suggest Prochlorococcus, 1 Synechococcus, 2 Pelagibacter), so they stay unclassified, with no individual exceptions.
+| Group | Transcripts |
+|---|---:|
+| SAR11 | 3,761 |
+| SAR116 | 901 |
+| Prochlorococcus | 4,888 |
+| Synechococcus (incl. Cyanobium) | 2,223 |
+| Nitrososphaeria | 269 |
+| Unclassified | 66,117 |
+| **Total** | **78,159** |
 
-```text
- Row │ family                        genus       species   count
-─────┼───────────────────────────────────────────────────────────
-   1 │ NA                            NA          NA          138
-   2 │ Unknown                       Unknown     Unknown      40
-   3 │ No genus                      Unknown     Unknown      11
-   4 │ No genus                      No species  Unknown       8
-   5 │ Candidatus Pelagibacter       No species  Unknown       2
-   6 │ unclassified Prochlorococcus  No species  Unknown       2
-   7 │ unclassified Prochlorococcus  Unknown     Unknown       2
-   8 │ unclassified Synechococcus    Unknown     Unknown       1
-```
-
-**6. Final metaT groups.** 12,042 of 12,249 transcripts (98.31%) are classified.
-
-| Group | Transcripts | tax7 annotated (%) | Unique tax7 |
-|---|---:|---:|---:|
-| SAR11 | 3,761 | 54.88 | 4 |
-| SAR116 | 901 | 36.96 | 2 |
-| Prochlorococcus | 4,888 | 83.69 | 13 |
-| Synechococcus (incl. 16 Cyanobium) | 2,223 | 87.04 | 17 |
-| Nitrososphaeria | 269 | 38.66 | 8 |
-| Unclassified | 207 | | |
-| **Total** | **12,249** | | |
-
+The classified database is exported as `updated_annotations_aik_15Jun26_v1_taxonomy_v4.tsv` (all 78,159 rows) and `updated_annotations_aik_15Jun26_v1_taxonomy_classified_v4.tsv` (the 12,042 classified rows).
 """
+
 
 # ╔═╡ 18bfadcb-2ffb-43ee-ab29-70fb3b2577ff
 (LocalResource("/Users/mtorres4/project/metaT_pipeline/figures/metaT_classification_total.png", :width => 800))
