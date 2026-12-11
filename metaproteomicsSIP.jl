@@ -269,6 +269,9 @@ unique(select(cyanobium, :tax5, :tax6, :tax7, :tax8))
 # ╔═╡ 18bfadcb-2ffb-43ee-ab29-70fb3b2577ff
 (LocalResource("/Users/mtorres4/project/metaT_pipeline/figures/metaT_classification_total.png", :width => 800))
 
+# ╔═╡ 3663b635-763f-473c-ae2c-0fb1d049dee4
+(LocalResource("/Users/mtorres4/project/metaT_pipeline/figures/metaT_groups_within_total.png", :width => 800))
+
 # ╔═╡ 75bff5b4-233c-433b-9b2a-8196c7bf455c
 (LocalResource("/Users/mtorres4/project/metaT_pipeline/figures/metaT_strain_resolution.png", :width => 800))
 
@@ -2616,6 +2619,7 @@ version = "4.2.0+0"
 # ╟─06d82070-6384-4f85-8c89-d1edfc8c1e82
 # ╟─f7095cdd-f7cd-40d4-b1c4-4dcb2a382b86
 # ╟─18bfadcb-2ffb-43ee-ab29-70fb3b2577ff
+# ╟─3663b635-763f-473c-ae2c-0fb1d049dee4
 # ╟─75bff5b4-233c-433b-9b2a-8196c7bf455c
 # ╟─a24fc7ea-b92e-4626-893f-7818bb8ecef8
 # ╟─d5e98923-a63d-4767-b6a7-cbd46ef6e162
