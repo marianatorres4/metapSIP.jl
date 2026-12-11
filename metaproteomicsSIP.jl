@@ -433,6 +433,78 @@ $(LocalResource("/Users/mtorres4/project/CalisMatchTax.jl/figures/15N_ratio_na_b
 13C medians are positive and similar across groups (about 0.007 to 0.013), with Synechococcus at UpMeso lower (0.0011, a single protein). 15N medians are mostly negative and the spread is much wider, with a few high outliers (Prochlorococcus DCM max 0.618).
 """
 
+# ╔═╡ 7b737c0f-04d0-439e-9eba-14d254784985
+md"""
+
+### Step 4b: Taxonomy from the search subset
+
+After Step 4, 7 proteins were still `unclassified`, although every protein in the search database had been picked because it belongs to a group. Checking them showed two causes:
+
+- **5 metaG proteins (all `f1_`)**: the `f1_`/`f2_` prefixes are correct (every `f1_` peptide occurs in the 15m protein sequence and every `f2_` peptide in the 200m one). The difference is the taxonomy source. The anvi'o annotation files only resolve these genes to Bacteria or Pseudomonadota, while `subset_twopass_infinDIA.csv`, the table the search database was built from, gives full taxonomy. The subset csv goes deeper (e.g. `f1_2598199`: anvi'o Alphaproteobacteria, subset csv Puniceispirillales / UBA1172, both with KO K08720).
+
+| ID | anvi'o 15m (lowest rank) | subset csv | Group |
+|---|---|---|---|
+| f1_1324152 | Bacteria | Parasynechococcus marenigrum | Synechococcus |
+| f1_305124 | Bacteria | Parasynechococcus marenigrum | Synechococcus |
+| f1_1364075 | Pseudomonadota | Puniceispirillales | SAR116 |
+| f1_2598199 | Alphaproteobacteria | Puniceispirillales; UBA1172 | SAR116 |
+| f1_2679220 | Pseudomonadota | Pelagibacteraceae; HIMB114 | SAR11 |
+
+- **2 metaT proteins**: taxonomy stops at family `Prochlorococcaceae` (no genus), which the metaT rules did not count as Prochlorococcus.
+
+**What the subset csv contains** (`../subset_twopass_infinDIA.csv`): 6,139 proteins, all metaG (`f1_` and `f2_`), no metaT IDs. Groups: SAR11 (4,102), Prochlorococcus (1,218), SAR116 (524), Synechococcus (270) and Thaumarchaeota (25, all `f2_`).
+
+**Matching with `subset_twopass_infinDIA.csv`**
+
+Now we have 0 unclassified or missing rows in all 9 samples, for both isotopes. Compared with Step 4, the 7 proteins move into SAR11, SAR116, Synechococcus and Prochlorococcus; the rest of the numbers are unchanged.
+
+$(LocalResource("/Users/mtorres4/project/CalisMatchTax.jl/figures_subset/13C_ratio_na_by_depth_per_group_boxplot.png", :width => 800))
+
+$(LocalResource("/Users/mtorres4/project/CalisMatchTax.jl/figures_subset/15N_ratio_na_by_depth_per_group_boxplot.png", :width => 800))
+
+$(LocalResource("/Users/mtorres4/project/CalisMatchTax.jl/figures_subset/13C_ratio_na_by_depth_per_group_boxplot_lowest_taxon.png", :width => 800))
+
+$(LocalResource("/Users/mtorres4/project/CalisMatchTax.jl/figures_subset/15N_ratio_na_by_depth_per_group_boxplot_lowest_taxon.png", :width => 800))
+
+**Ratio statistics**
+
+13C:
+
+| Group | Depth | Rows | Peptides | Proteins | Min | Median | Mean | Max |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| SAR11 | Surface | 208 | 23 | 19 | -0.0006 | 0.0078 | 0.0097 | 0.0467 |
+| SAR11 | DCM | 130 | 10 | 8 | -0.0001 | 0.0073 | 0.0077 | 0.0236 |
+| SAR11 | Upper Mesopelagic | 51 | 2 | 2 | 0.0016 | 0.0082 | 0.0093 | 0.0415 |
+| SAR116 | Surface | 307 | 26 | 18 | 0.0010 | 0.0093 | 0.0098 | 0.0281 |
+| SAR116 | DCM | 13 | 4 | 4 | 0.0015 | 0.0127 | 0.0162 | 0.0402 |
+| Prochlorococcus | Surface | 58 | 8 | 7 | -0.0011 | 0.0099 | 0.0098 | 0.0168 |
+| Prochlorococcus | DCM | 441 | 65 | 50 | -0.0013 | 0.0088 | 0.0103 | 0.1181 |
+| Prochlorococcus | Upper Mesopelagic | 13 | 2 | 2 | 0.0053 | 0.0099 | 0.0097 | 0.0149 |
+| Synechococcus | Surface | 92 | 12 | 11 | 0.0004 | 0.0074 | 0.0106 | 0.0452 |
+| Synechococcus | DCM | 132 | 10 | 7 | -0.0015 | 0.0066 | 0.0080 | 0.0473 |
+| Synechococcus | Upper Mesopelagic | 18 | 1 | 1 | -0.0003 | 0.0011 | 0.0057 | 0.0459 |
+| Nitrososphaeria | Surface | 38 | 1 | 1 | 0.0072 | 0.0087 | 0.0088 | 0.0104 |
+
+15N:
+
+| Group | Depth | Rows | Peptides | Proteins | Min | Median | Mean | Max |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| SAR11 | Surface | 215 | 25 | 20 | -0.0424 | -0.0081 | 0.0000 | 0.1712 |
+| SAR11 | DCM | 144 | 11 | 9 | -0.0307 | -0.0096 | -0.0072 | 0.0552 |
+| SAR11 | Upper Mesopelagic | 54 | 2 | 2 | -0.0258 | -0.0064 | -0.0010 | 0.1554 |
+| SAR116 | Surface | 310 | 27 | 18 | -0.0329 | -0.0037 | -0.0013 | 0.0723 |
+| SAR116 | DCM | 13 | 4 | 4 | -0.0334 | 0.0096 | 0.0186 | 0.1045 |
+| Prochlorococcus | Surface | 62 | 10 | 9 | -0.0401 | -0.0005 | -0.0016 | 0.0634 |
+| Prochlorococcus | DCM | 456 | 65 | 50 | -0.0523 | -0.0053 | 0.0007 | 0.6182 |
+| Prochlorococcus | Upper Mesopelagic | 13 | 2 | 2 | -0.0145 | -0.0001 | -0.0008 | 0.0148 |
+| Synechococcus | Surface | 92 | 12 | 11 | -0.0346 | -0.0105 | 0.0019 | 0.1036 |
+| Synechococcus | DCM | 138 | 11 | 8 | -0.0384 | -0.0114 | -0.0037 | 0.1680 |
+| Synechococcus | Upper Mesopelagic | 16 | 1 | 1 | -0.0286 | -0.0234 | -0.0092 | 0.1102 |
+| Nitrososphaeria | Surface | 38 | 1 | 1 | -0.0098 | -0.0047 | -0.0044 | 0.0011 |
+
+The ratios barely move compared with Step 4 (medians change by 0.0005 at most)
+"""
+
 # ╔═╡ 00000000-0000-0000-0000-000000000001
 PLUTO_PROJECT_TOML_CONTENTS = """
 [deps]
@@ -2352,5 +2424,6 @@ version = "4.2.0+0"
 # ╟─78d28408-1672-4c58-bcbd-a09fbb68c839
 # ╟─147742ea-d35d-4644-a067-833f1fcb9b46
 # ╟─fa5a00bb-c107-498e-8a00-0b9fca1fa0fc
+# ╟─7b737c0f-04d0-439e-9eba-14d254784985
 # ╟─00000000-0000-0000-0000-000000000001
 # ╟─00000000-0000-0000-0000-000000000002
